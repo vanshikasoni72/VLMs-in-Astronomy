@@ -23,6 +23,7 @@ from sklearn.neighbors import LocalOutlierFactor
 
 from data import DEFAULT_DATA_DIR, get_manifest_subset
 from models import EMBEDDING_REGISTRY
+from select_subset import CATEGORY_COLUMNS
 
 FIELDNAMES = ["image_id", "model_name", "prompt_id", "answer", "timestamp"]
 PROMPT_ID = "lof_v1"
@@ -125,25 +126,43 @@ def main():
                 log_file.write(f"  FAILED model {model_name}: {exc!r}\n")
                 log_file.flush()
 
-    # Correlate each model's LOF score against the real human "odd" vote
-    # fraction (Class6.1) across the same image set.
-    lines = [
-        "# Embedding-based anomaly score vs. real GZ2 volunteer labels\n",
-        f"Sample size: {len(subset)} galaxies, randomly drawn (not pre-filtered).\n",
-        f"Method: Local Outlier Factor (n_neighbors={args.n_neighbors}) on raw model embeddings.\n",
-        "Higher LOF score = more of an outlier in that model's embedding space.\n",
-        "Compared against Class6.1 = the real GZ2 volunteer vote fraction for \"is there anything odd?\".\n",
-        "\n| model | Spearman r (LOF score vs Class6.1) | p-value |",
-        "|---|---|---|",
-    ]
-    merged = subset[["GalaxyID", "Class6.1"]].copy()
+    # Correlate each model's LOF score against the real human vote fractions:
+    # Class6.1 ("is there anything odd?") plus, where present in the
+    # manifest, Class8.1-8.7 (which *kind* of odd feature). Correlating
+    # against each category column across the FULL set (not a filtered
+    # subset) avoids range-restriction issues from conditioning on already
+    # being in that category.
+    label_cols = [c for c in ["Class6.1"] + list(CATEGORY_COLUMNS.keys()) if c in subset.columns]
+    merged = subset[["GalaxyID"] + label_cols].copy()
     for frame in score_frames:
         merged = merged.merge(frame, on="GalaxyID", how="left")
+
+    lines = [
+        "# Embedding-based anomaly score vs. real GZ2 volunteer labels\n",
+        f"Sample size: {len(subset)} galaxies.\n",
+        f"Method: Local Outlier Factor (n_neighbors={args.n_neighbors}) on raw model embeddings.\n",
+        "Higher LOF score = more of an outlier in that model's embedding space.\n",
+        "Each row below is a Spearman correlation between a model's LOF score and one real GZ2 vote-fraction column, across the full sample (not filtered to that category) to avoid range-restriction bias.\n",
+        "\n| model | label | what it means | Spearman r | p-value |",
+        "|---|---|---|---|---|",
+    ]
+    label_meaning = {"Class6.1": "any odd feature"} | CATEGORY_COLUMNS
+    for frame in score_frames:
         score_col = [c for c in frame.columns if c != "GalaxyID"][0]
-        valid = merged.dropna(subset=[score_col])
-        r, p = spearmanr(valid[score_col], valid["Class6.1"])
         model_name = score_col.replace("_lof_score", "")
-        lines.append(f"| {model_name} | {r:.3f} | {p:.4f} |")
+        for label_col in label_cols:
+            valid = merged.dropna(subset=[score_col, label_col])
+            if len(valid) < 10:
+                continue
+            r, p = spearmanr(valid[score_col], valid[label_col])
+            lines.append(f"| {model_name} | {label_col} | {label_meaning[label_col]} | {r:.3f} | {p:.4f} |")
+
+    if "Class8.2" in label_cols:
+        n_lens_arc = (merged["Class8.2"] > 0.3).sum()
+        lines.append(
+            f"\n**Note:** Lens_or_Arc (Class8.2) has only {n_lens_arc} galaxies above a 0.3 vote fraction in "
+            "this sample — treat any correlation for that category as exploratory, not reliable."
+        )
 
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

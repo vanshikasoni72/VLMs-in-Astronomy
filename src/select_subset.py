@@ -35,5 +35,37 @@ def build(n_vlm_per_class=25, n_lof=300, seed=42):
     print(f"lof_pilot: {len(lof_pilot)} rows -> {OUT_DIR / 'lof_pilot.csv'}")
 
 
+# GZ2's real decision-tree columns for *which kind* of odd feature a galaxy
+# has (only asked of galaxies where Class6.1 "is there anything odd" was
+# answered yes). Real crowd-sourced labels, not an invented taxonomy.
+CATEGORY_COLUMNS = {
+    "Class8.1": "Ring",
+    "Class8.2": "Lens_or_Arc",
+    "Class8.3": "Disturbed",
+    "Class8.4": "Irregular",
+    "Class8.5": "Other",
+    "Class8.6": "Merger",
+    "Class8.7": "Dust_Lane",
+}
+
+
+def build_full_manifest():
+    """Every galaxy in the dataset (no sampling), with its Class6.1 (any odd
+    feature) and Class8.1-8.7 (which kind) vote fractions attached, so the
+    embedding-based anomaly scores can be correlated against each category
+    separately after the fact.
+    """
+    df = pd.read_csv(RAW_DIR / "training_solutions_rev1.csv")
+    cols = ["GalaxyID", "Class6.1", "Class6.2"] + list(CATEGORY_COLUMNS.keys())
+    full = df[cols].copy()
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = OUT_DIR / "full_dataset.csv"
+    full.to_csv(out_path, index=False)
+    print(f"full_dataset: {len(full)} rows -> {out_path}")
+    return out_path
+
+
 if __name__ == "__main__":
     build()
+    build_full_manifest()
