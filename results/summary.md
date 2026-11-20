@@ -34,3 +34,15 @@
 - The LOF sample is a plain random draw (unfiltered), so the correlation isn't biased by cherry-picking extremes — the 50-image VLM pilot *is* the extremes (most-unanimous odd/ordinary), chosen for interpretable qualitative examples, not statistical rigor.
 - Hallucination-rate check is a simple regex for named-object patterns (NGC/IC/Messier/Sgr A*/Arp) in the answer text — a proxy, not a manually verified fact-check of each claim.
 - Still pending: LLaVA-1.5-7B, Qwen2-VL-7B (Kaggle GPU only — too large for this laptop's 15GB RAM). AstroCLIP/AstroDINO were investigated but need either `trust_remote_code` on an unverified community mirror or a CUDA-only install — skipped for now rather than taking either risk silently.
+
+## 2026-11-20: full-dataset (61,578 images) embedding anomaly detection
+
+| date | model | prompt_id | n_images | results_file | headline | note |
+|---|---|---|---|---|---|---|
+| 2026-11-20 | zoobot | lof_v1 | 61,578 | results_lof_20261120T072221Z.csv | Spearman r=0.216 (any odd), up to 0.227 (Other) | Full dataset, not a sample — ran on Kaggle GPU (T4 x2), committed notebook `vanshika72/notebookf4eb80a172`. |
+| 2026-11-20 | clip | lof_v1 | 61,578 | results_lof_20261120T072221Z.csv | Spearman r=0.242 (any odd), up to 0.242 overall best | Same run. Edges out Zoobot on the pooled "any odd feature" measure. |
+| 2026-11-20 | dinov2 | lof_v1 | 61,578 | results_lof_20261120T072221Z.csv | Spearman r=0.150 (any odd) | Same run. Consistently weakest of the three, but not dramatically. |
+
+**Headline finding:** at full dataset scale, no single model dominates across all anomaly categories — the specialist-vs-general gap found in the earlier 2000-image pilot does not hold uniformly. Zoobot leads on Merger/Other/Lens_or_Arc; CLIP leads on Disturbed/Irregular and edges out Zoobot overall; Ring and Dust_Lane are not well tracked by any of the three models. Full per-category table and interpretation: `results/full_dataset_lof_report_2026-11-20.md`.
+
+**Caveats:** Lens_or_Arc (n=34) and Dust_Lane (n=112) are rare categories even at full scale — treat their correlations as exploratory. Qwen2-VL-7B (4th planned model) not yet run at scale.
