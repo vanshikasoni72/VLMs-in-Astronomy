@@ -36,3 +36,14 @@ Each row below is a Spearman correlation between a model's LOF score and one rea
 | dinov2 | Class8.7 | Dust_Lane | 0.052 | 0.0000 |
 
 **Note:** Lens_or_Arc (Class8.2) has only 34 galaxies above a 0.3 vote fraction in this sample — treat any correlation for that category as exploratory, not reliable.
+
+## Interpretation
+
+An earlier 2000-image sample suggested a simple story: Zoobot (astronomy-specific) beats CLIP and DINOv2 (general-purpose) across the board. At full scale (this run), that doesn't hold uniformly:
+
+- **Zoobot leads** on Merger, Other, and Lens_or_Arc.
+- **CLIP leads** on Disturbed and Irregular, and edges out Zoobot slightly on the pooled "any odd feature" measure (0.242 vs 0.216).
+- **DINOv2 is consistently weakest**, but not dramatically so.
+- **Ring and Dust_Lane are not well captured by any of the three models** — all three show near-zero correlation, suggesting these categories need a different signal (e.g. fine-grained structure or color) than any of these embeddings currently emphasize.
+
+This directly answers RQ1 (does the specialist-vs-general gap depend on anomaly type?): yes, and the direction of the gap can reverse depending on category — domain-specific training doesn't uniformly help, it helps for some kinds of anomalies and not others. That's a more actionable finding than "specialist wins" since it points to which categories need further work (Ring, Dust_Lane) versus which are already reasonably well served by existing embeddings (Merger).
