@@ -78,6 +78,43 @@ def build_qwen_sample(n_background=10000, category_threshold=0.3, seed=42):
     return out_path
 
 
+def build_qwen_feasible_sample(n_per_category=300, n_background=1500, category_threshold=0.3, seed=42):
+    """A generative-model-feasible sample, sized against a real measured
+    throughput (7.09 s/image for Qwen2-VL-7B on a Kaggle T4 x2, from a timed
+    20-image calibration run on 2026-11-26) rather than the full ~15-18k
+    plan, which would take ~35 hours — far past Kaggle's 12h session cap.
+
+    Takes up to n_per_category highest-vote-fraction galaxies per odd-feature
+    category (fewer where a category has fewer real examples, e.g.
+    Lens_or_Arc's 34), plus a random background set, deduplicated.
+    """
+    df = pd.read_csv(RAW_DIR / "training_solutions_rev1.csv")
+    category_cols = list(CATEGORY_COLUMNS.keys())
+
+    parts = []
+    for col in category_cols:
+        positive = df[df[col] > category_threshold].sort_values(col, ascending=False).head(n_per_category)
+        parts.append(positive)
+    category_sample = pd.concat(parts).drop_duplicates(subset="GalaxyID")
+
+    is_category_positive = df["GalaxyID"].isin(category_sample["GalaxyID"])
+    background_pool = df[~is_category_positive]
+    background = background_pool.sample(n=min(n_background, len(background_pool)), random_state=seed)
+
+    sample = pd.concat([category_sample, background]).drop_duplicates(subset="GalaxyID")
+    cols = ["GalaxyID", "Class6.1", "Class6.2"] + category_cols
+    sample = sample[cols]
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = OUT_DIR / "qwen_feasible_sample.csv"
+    sample.to_csv(out_path, index=False)
+    print(
+        f"qwen_feasible_sample: {len(sample)} rows "
+        f"({len(category_sample)} category-positive + {len(background)} background) -> {out_path}"
+    )
+    return out_path
+
+
 def build_full_manifest():
     """Every galaxy in the dataset (no sampling), with its Class6.1 (any odd
     feature) and Class8.1-8.7 (which kind) vote fractions attached, so the
