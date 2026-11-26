@@ -49,6 +49,35 @@ CATEGORY_COLUMNS = {
 }
 
 
+def build_qwen_sample(n_background=10000, category_threshold=0.3, seed=42):
+    """The ~15-18k sample from the research plan (section 5.3): every galaxy
+    that clears the vote-fraction threshold on at least one odd-feature
+    category, plus a random "ordinary" background set, deduplicated. Sized
+    for a generative model (Qwen2-VL-7B) where full-dataset inference is
+    too slow to be worth it, unlike the embedding models.
+    """
+    df = pd.read_csv(RAW_DIR / "training_solutions_rev1.csv")
+    category_cols = list(CATEGORY_COLUMNS.keys())
+    is_category_positive = (df[category_cols] > category_threshold).any(axis=1)
+    category_positive = df[is_category_positive]
+    background_pool = df[~is_category_positive]
+    background = background_pool.sample(n=min(n_background, len(background_pool)), random_state=seed)
+
+    sample = pd.concat([category_positive, background]).drop_duplicates(subset="GalaxyID")
+    cols = ["GalaxyID", "Class6.1", "Class6.2"] + category_cols
+    sample = sample[cols]
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = OUT_DIR / "qwen_sample.csv"
+    sample.to_csv(out_path, index=False)
+    print(
+        f"qwen_sample: {len(sample)} rows "
+        f"({is_category_positive.sum()} category-positive + {len(background)} background, "
+        f"{is_category_positive.sum() + len(background) - len(sample)} overlap removed) -> {out_path}"
+    )
+    return out_path
+
+
 def build_full_manifest():
     """Every galaxy in the dataset (no sampling), with its Class6.1 (any odd
     feature) and Class8.1-8.7 (which kind) vote fractions attached, so the
